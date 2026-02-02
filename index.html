@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pulse Arena Mini - Enhanced</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: white;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      text-align: center;
+      user-select: none;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+    h2 {
+      margin: 10px 0;
+      text-shadow: 0 0 10px #38bdf8;
+    }
+    .controls {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    canvas {
+      background: #020617;
+      display: block;
+      border: 3px solid #38bdf8;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
+      cursor: crosshair;
+    }
+    .ui-overlay {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>⚡ Pulse Arena Mini ⚡</h2>
+  <div class="controls">WASD 移動｜空白鍵射擊｜R 鍵重新開始</div>
+
+  <canvas id="game"></canvas>
+
+  <div class="ui-overlay" id="status"></div>
+
+  <!-- 背景音樂 (請確保路徑正確或替換 URL) -->
+  <audio id="bgm" src="Late nights, city lights in my window.mp3" loop></audio>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const bgm = document.getElementById("bgm");
+    const statusEl = document.getElementById("status");
+
+    // 畫布尺寸
+    canvas.width = 600;
+    canvas.height = 400;
+
+    // 遊戲狀態
+    let gameState = "playing"; // playing, win, lose
+    let musicStarted = false;
+    const keys = {};
+
+    // 玩家與敵人對象
+    const player = {
+      x: 50, y: 200, size: 20, speed: 5, 
+      energy: 100, maxEnergy: 100, color: "#38bdf8"
+    };
+
+    const enemy = {
+      x: 520, y: 200, size: 25, speed: 2, 
+      energy: 100, maxEnergy: 100, dir: 1, 
+      color: "#f87171", shootTimer: 0
+    };
+
+    let bullets = []; // 玩家子彈
+    let enemyBullets = []; // 敵人子彈
+
+    // 初始化/重置遊戲
+    function initGame() {
+      player.x = 50; player.y = 200; player.energy = 100;
+      enemy.x = 520; enemy.y = 200; enemy.energy = 100;
+      enemy.shootTimer = 0;
+      bullets = [];
+      enemyBullets = [];
+      gameState = "playing";
+      statusEl.textContent = "";
+    }
+
+    // 事件監聽
+    document.addEventListener("keydown", e => {
+      keys[e.key.toLowerCase()] = true;
+      if (!musicStarted) {
+        bgm.play().catch(() => {});
+        musicStarted = true;
+      }
+      if (e.key.toLowerCase() === 'r' && gameState !== "playing") {
+        initGame();
+      }
+    });
+    document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    // 射擊函數
+    function shoot(owner) {
+      if (owner === "player") {
+        bullets.push({ x: player.x + player.size, y: player.y + player.size/2, speed: 8 });
+      } else {
+        enemyBullets.push({ x: enemy.x, y: enemy.y + enemy.size/2, speed: -5 });
+      }
+    }
+
+    // 更新邏輯
+    function update() {
+      if (gameState !== "playing") return;
+
+      // 玩家移動
+      if (keys["w"]) player.y -= player.speed;
+      if (keys["s"]) player.y += player.speed;
+      if (keys["a"]) player.x -= player.speed;
+      if (keys["d"]) player.x += player.speed;
+
+      // 玩家射擊限制 (防止長按瘋狂射擊)
+      if (keys[" "]) {
+        if (!keys.shooting) {
+          shoot("player");
+          keys.shooting = true;
+        }
+      } else {
+        keys.shooting = false;
+      }
+
+      // 敵人 AI 移動與射擊
+      enemy.y += enemy.dir * enemy.speed;
+      if (enemy.y < 10 || enemy.y > canvas.height - enemy.size - 10) enemy.dir *= -1;
+      
+      enemy.shootTimer++;
+      if (enemy.shootTimer > 40) { // 每 40 幀射擊一次
+        shoot("enemy");
+        enemy.shootTimer = 0;
+      }
+
+      // 處理玩家子彈
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        let b = bullets[i];
+        b.x += b.speed;
+        
+        // 判定打中敵人
+        if (b.x > enemy.x && b.x < enemy.x + enemy.size && b.y > enemy.y && b.y < enemy.y + enemy.size) {
+          enemy.energy -= 5;
+          bullets.splice(i, 1);
+          if (enemy.energy <= 0) {
+            gameState = "win";
+            statusEl.innerHTML = "<span style='color:#22c55e'>🎉 任務達成！按 R 鍵重新開始</span>";
+          }
+          continue;
+        }
+        // 超出邊界移除
+        if (b.x > canvas.width) bullets.splice(i, 1);
+      }
+
+      // 處理敵人子彈
+      for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        let b = enemyBullets[i];
+        b.x += b.speed;
+        
+        // 判定打中玩家
+        if (b.x > player.x && b.x < player.x + player.size && b.y > player.y && b.y < player.y + player.size) {
+          player.energy -= 10;
+          enemyBullets.splice(i, 1);
+          if (player.energy <= 0) {
+            gameState = "lose";
+            statusEl.innerHTML = "<span style='color:#ef4444'>❌ 能量耗盡！按 R 鍵重新嘗試</span>";
+          }
+          continue;
+        }
+        // 超出邊界移除
+        if (b.x < 0) enemyBullets.splice(i, 1);
+      }
+
+      // 邊界限制
+      player.x = Math.max(0, Math.min(player.x, canvas.width - player.size));
+      player.y = Math.max(0, Math.min(player.y, canvas.height - player.size));
+    }
+
+    // 繪製邏輯
+    function draw() {
+      ctx.fillStyle = "rgba(2, 6, 23, 0.4)"; // 殘影效果
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 繪製玩家 (發光效果)
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = player.color;
+      ctx.fillStyle = player.color;
+      ctx.fillRect(player.x, player.y, player.size, player.size);
+
+      // 繪製敵人
+      ctx.shadowColor = enemy.color;
+      ctx.fillStyle = enemy.color;
+      ctx.fillRect(enemy.x, enemy.y, enemy.size, enemy.size);
+
+      // 繪製子彈
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = "#facc15"; // 玩家子彈黃色
+      bullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = "#fb7185"; // 敵人子彈粉紅色
+      enemyBullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.shadowBlur = 0; // 重置陰影
+
+      // 介面：能量條
+      drawHealthBar(20, 20, 150, 10, player.energy, player.maxEnergy, player.color, "玩家");
+      drawHealthBar(430, 20, 150, 10, enemy.energy, enemy.maxEnergy, enemy.color, "敵人");
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function drawHealthBar(x, y, w, h, val, max, color, label) {
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(x, y, w, h);
+      const ratio = Math.max(0, val / max);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w * ratio, h);
+      ctx.fillStyle = "white";
+      ctx.font = "12px Arial";
+      ctx.fillText(label, x, y - 5);
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+    }
+
+    initGame();
+    gameLoop();
+  </script>
+</body>
+</html>
